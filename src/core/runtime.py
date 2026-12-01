@@ -130,7 +130,7 @@ def enable_dpi_awareness():
             pass
 
 
-def set_app_user_model_id(app_id="Trae.DiskCleaner.App.1"):
+def set_app_user_model_id(app_id="MillerZhang.DiskCleaner.1"):
     """为当前进程设置独立的 AppUserModelID。
 
     Windows 依据 AppUserModelID 决定任务栏图标与窗口分组。运行时宿主是
@@ -143,6 +143,51 @@ def set_app_user_model_id(app_id="Trae.DiskCleaner.App.1"):
         fn.argtypes = (ctypes.c_wchar_p,)
         fn.restype = ctypes.c_long
         fn(app_id)
+    except Exception:
+        pass
+
+
+def apply_window_icon(root):
+    """把 assets/icon.ico 写成窗口的大/小图标，任务栏按钮也使用该 logo。
+
+    ``iconbitmap`` 在部分 Windows 版本上只影响标题栏，任务栏仍会沿用宿主
+    解释器（pythonw.exe）的图标。这里直接发送 ``WM_SETICON`` 覆盖
+    ICON_BIG / ICON_SMALL / ICON_SMALL2 三种尺寸。
+    """
+    ico = icon_path()
+    if not ico:
+        return
+    try:
+        user32 = ctypes.windll.user32
+
+        get_parent = user32.GetParent
+        get_parent.argtypes = (wintypes.HWND,)
+        get_parent.restype = wintypes.HWND
+
+        send = user32.SendMessageW
+        send.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+                         ctypes.c_void_p)
+        send.restype = ctypes.c_void_p
+
+        load = user32.LoadImageW
+        load.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint,
+                         ctypes.c_int, ctypes.c_int, ctypes.c_uint)
+        load.restype = ctypes.c_void_p
+
+        image_icon = 1
+        lr_loadfromfile = 0x00000010
+        lr_defaultsize = 0x00000040
+        wm_seticon = 0x0080
+        icon_small, icon_big, icon_small2 = 0, 1, 2
+
+        hwnd = get_parent(root.winfo_id())
+        big = load(None, ico, image_icon, 0, 0, lr_loadfromfile | lr_defaultsize)
+        small = load(None, ico, image_icon, 16, 16, lr_loadfromfile)
+        if big:
+            send(hwnd, wm_seticon, icon_big, big)
+        if small:
+            send(hwnd, wm_seticon, icon_small, small)
+            send(hwnd, wm_seticon, icon_small2, small)
     except Exception:
         pass
 
