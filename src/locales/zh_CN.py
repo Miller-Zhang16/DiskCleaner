@@ -12,7 +12,7 @@ MESSAGES = {
     "common.open_failed": "无法打开",
 
     # 主窗口
-    "app.title": "C 盘清理助手 v{version}",
+    "app.title": "磁盘清理助手 v{version}",
     "app.brand": "磁盘清理助手",
     "app.brand_sub": "版本 v{version}",
     "app.sidebar.privacy": "本地运行 · 不上传任何数据",

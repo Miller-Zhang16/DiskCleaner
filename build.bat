@@ -93,7 +93,7 @@ python -m nuitka --assume-yes-for-downloads ^
   --output-dir=build ^
   --output-filename=DiskCleaner.exe ^
   --windows-product-name=DiskCleaner ^
-  --windows-file-description="C 盘清理助手" ^
+  --windows-file-description="磁盘清理助手" ^
   --windows-file-version=%VER% ^
   --windows-product-version=%VER% ^
   --include-data-files=data\settings.ini=data\settings.ini ^
