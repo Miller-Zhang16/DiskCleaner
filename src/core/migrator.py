@@ -35,6 +35,7 @@ import time
 from ..utils.fmt import fmt_size, is_reparse_point, long_path, scandir_robust
 from .cleaner import delete_tree_contents
 from .runtime import app_root
+from .shortcuts import repair_shortcuts, restore_shortcuts
 
 # 阶段
 STAGE_PLANNED = "planned"
@@ -696,10 +697,20 @@ def _do_link(record, cancel, log, store):
     ok, msg = create_junction(src, dst)
     if not ok:
         return False, msg
+    changes, failures = repair_shortcuts(src, dst)
+    record["shortcut_changes"] = changes
     record["stage"] = STAGE_LINKED
     store.upsert(record)
     if log:
         log(msg)
+        if changes:
+            log("已修复 %d 个桌面/开始菜单/任务栏快捷方式" % len(changes))
+        for path, error in failures:
+            log("快捷方式修复失败：%s → %s" % (path, error))
+    if changes:
+        msg += "；已修复 %d 个快捷方式" % len(changes)
+    if failures:
+        msg += "；%d 个快捷方式修复失败（详见日志）" % len(failures)
     return True, msg
 
 
@@ -862,8 +873,14 @@ def rollback(record, cancel=None, on_progress=None, log=None, store=None):
     ok, msg = _remove_copied(dst)
     if not ok:
         return False, "数据已恢复到原路径，但目标副本删除失败：%s" % msg
+    shortcut_failures = restore_shortcuts(record.get("shortcut_changes", []))
     if store is not None:
         store.remove(src)
     if log:
         log("回滚完成：%d 个文件，%s" % (files, fmt_size(copied)))
-    return True, "已回滚：数据已恢复到原路径，目标副本已删除"
+        for path, error in shortcut_failures:
+            log("快捷方式恢复失败：%s → %s" % (path, error))
+    msg = "已回滚：数据已恢复到原路径，目标副本已删除"
+    if shortcut_failures:
+        msg += "；%d 个快捷方式恢复失败（详见日志）" % len(shortcut_failures)
+    return True, msg

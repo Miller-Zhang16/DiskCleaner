@@ -198,11 +198,15 @@ def test_remove_junction_refuses_normal_dir(tmp_path):
     assert d.is_dir()
 
 
-def test_migrate_end_to_end(tmp_path):
+def test_migrate_end_to_end(tmp_path, monkeypatch):
     """完整三阶段：复制 → 校验 → 删源 → 建链接；失败时数据也不能丢。"""
     if sys.platform != "win32":
         pytest.skip("仅 Windows")
     import shutil as _shutil
+
+    changes = [{"path": str(tmp_path / "app.lnk"), "old_target": "old"}]
+    monkeypatch.setattr("src.core.migrator.repair_shortcuts",
+                        lambda _src, _dst: (changes, []))
 
     src = tmp_path / "src"
     (src / "sub").mkdir(parents=True)
@@ -226,6 +230,7 @@ def test_migrate_end_to_end(tmp_path):
         return
 
     assert rec["stage"] == "linked"
+    assert rec["shortcut_changes"] == changes
     # 原路径仍可访问（实际指向目标）
     assert (src / "a.txt").is_file()
     ok, msg = remove_junction(str(src))

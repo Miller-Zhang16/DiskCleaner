@@ -30,6 +30,7 @@ from ..core.migrator import (
     validate,
 )
 from ..core.processes import executables_under, running_executables
+from ..core.shortcuts import repair_shortcuts
 from ..core.software import (
     RISK_FORBID,
     RISK_SAFE,
@@ -158,8 +159,10 @@ class MigrateTab(ttk.Frame):
                    command=self.on_undo).pack(side="left", padx=6)
         ttk.Button(actions, text=tr("migrate.btn.open_target"), style="Ghost.TButton",
                    command=self.on_open_target).pack(side="left")
+        ttk.Button(actions, text=tr("migrate.btn.repair_shortcuts"), style="Ghost.TButton",
+                   command=self.on_repair_shortcuts).pack(side="left", padx=6)
         ttk.Button(actions, text=tr("migrate.btn.remove"), style="Ghost.TButton",
-                   command=self.on_remove_record).pack(side="left", padx=6)
+                   command=self.on_remove_record).pack(side="left")
         ttk.Button(actions, text=tr("common.refresh"), style="Ghost.TButton",
                    command=self.reload_records).pack(side="right")
 
@@ -469,6 +472,8 @@ class MigrateTab(ttk.Frame):
             self.app.logger.info(payload)
         elif kind == "done":
             self._on_done(payload)
+        elif kind == "shortcuts_done":
+            self._on_shortcuts_done(payload)
         elif kind == "sw_scan_progress":
             done = payload.get("done", 0)
             total = payload.get("total", 0)
@@ -608,6 +613,53 @@ class MigrateTab(ttk.Frame):
                 "title": title, "undo": True})
 
         self.runner.submit("migrate", job, priority=PRIORITY_BATCH, lane=LANE_BATCH)
+
+    def on_repair_shortcuts(self):
+        """为已完成的迁移重新扫描并修复快捷方式（兼容旧版本记录）。"""
+        rec = self._selected_record()
+        if not rec:
+            messagebox.showinfo(tr("migrate.msg.pick_title"), tr("migrate.msg.pick"))
+            return
+        if rec.get("stage") != STAGE_LINKED:
+            messagebox.showinfo(tr("migrate.msg.shortcuts_title"),
+                                tr("migrate.msg.shortcuts_need_linked"))
+            return
+        if self.busy:
+            return
+        self.busy = True
+        self._set_running(True)
+        self.app.set_status(tr("migrate.status.repair_shortcuts", src=rec["src"]))
+        self.runner.reset("migrate")
+
+        def job(gen, _ev, r=dict(rec)):
+            changes, failures = repair_shortcuts(r["src"], r["dst"])
+            by_path = {item.get("path", ""): item
+                       for item in r.get("shortcut_changes", [])}
+            for item in changes:
+                by_path[item.get("path", "")] = item
+            r["shortcut_changes"] = list(by_path.values())
+            self.app.migrations.upsert(r)
+            self.runner.emit("migrate", gen, "shortcuts_done", {
+                "record": r, "fixed": len(changes), "failures": failures})
+
+        self.runner.submit("migrate", job, priority=PRIORITY_BATCH, lane=LANE_BATCH)
+
+    def _on_shortcuts_done(self, payload):
+        self.busy = False
+        self._set_running(False)
+        self.reload_records()
+        failures = payload.get("failures", [])
+        msg = tr("migrate.msg.shortcuts_done",
+                 count=payload.get("fixed", 0), failed=len(failures))
+        self.app.set_status(msg)
+        self.info_var.set(msg)
+        if failures:
+            first_path, first_error = failures[0]
+            messagebox.showwarning(
+                tr("migrate.msg.shortcuts_title"),
+                msg + "\n\n%s\n%s" % (first_path, first_error))
+        else:
+            messagebox.showinfo(tr("migrate.msg.shortcuts_title"), msg)
 
     def on_open_target(self):
         rec = self._selected_record()

@@ -39,14 +39,19 @@ def test_spot_check_detects_mtime_mismatch(tmp_path):
     assert problems and "修改时间" in problems[0]
 
 
-def test_rollback_restores_source_and_removes_target(tmp_path):
+def test_rollback_restores_source_and_removes_target(tmp_path, monkeypatch):
     src = tmp_path / "src"
     dst = tmp_path / "dst"
     _write(str(dst / "a.txt"), "12345")
     _write(str(dst / "sub" / "b.txt"), "67890")
     store = _Store()
+    changes = [{"path": str(tmp_path / "app.lnk"), "old_target": "old"}]
     rec = {"src": str(src), "dst": str(dst),
-           "stage": STAGE_SOURCE_DELETED, "size": 10}
+           "stage": STAGE_SOURCE_DELETED, "size": 10,
+           "shortcut_changes": changes}
+    restored = []
+    monkeypatch.setattr("src.core.migrator.restore_shortcuts",
+                        lambda items: restored.append(items) or [])
 
     ok, msg = rollback(rec, store=store)
 
@@ -55,6 +60,7 @@ def test_rollback_restores_source_and_removes_target(tmp_path):
     assert (src / "sub" / "b.txt").exists()
     assert not dst.exists()
     assert store.removed == [str(src)]
+    assert restored == [changes]
 
 
 def test_rollback_refuses_missing_target(tmp_path):
