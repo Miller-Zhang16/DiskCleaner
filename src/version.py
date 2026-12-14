@@ -10,7 +10,7 @@
 
 APP_NAME = "DiskCleaner"
 APP_NAME_CN = "磁盘清理助手"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 AUTHOR = "DiskCleaner Project"
 YEAR = "2026"
 HOMEPAGE = ""
