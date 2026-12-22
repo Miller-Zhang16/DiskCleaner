@@ -2,16 +2,19 @@
 """构建 Embeddable Python 便携包（本地与 CI 共用的唯一构建入口）。
 
 用法：
-    python scripts/build_portable.py
+    python scripts/build_portable.py                 默认构建（无编译器时降级为 .bat）
+    python scripts/build_portable.py --require-exe   强制要求生成 DiskCleaner.exe
 
 产物：
     dist/DiskCleaner-portable/           便携目录
+    dist/DiskCleaner-portable/DiskCleaner.exe  可直接双击的启动器
     dist/DiskCleaner-portable.zip        分发包（对外发布用此文件）
 
 设计要点：
     - 不把 Python 编译成 exe（PyInstaller 运行时解压到 %TEMP%，易被企业安全软件拦截）
     - 用原生 C 启动器 DiskCleaner.exe 拉起 python-embed\\pythonw.exe
-    - 找不到 C 编译器时自动降级为 DiskCleaner.bat 启动器，构建不中断
+    - 找不到 C 编译器时默认降级为 DiskCleaner.bat；CI/发布使用 --require-exe 强制要求 exe
+    - 构建结束后校验 zip 内确实包含启动器，避免产出不可用的分发包
 """
 
 import os
@@ -337,9 +340,26 @@ def make_zip():
     return count
 
 
+def verify_zip(require_exe=False):
+    """校验分发包内容，确保包含可用的启动器与入口脚本。"""
+    with zipfile.ZipFile(ZIP_PATH) as zf:
+        names = set(zf.namelist())
+    prefix = "DiskCleaner-portable/"
+    if prefix + "main.py" not in names:
+        fail("分发包缺少入口 main.py。")
+    exe_entry = prefix + "DiskCleaner.exe"
+    if require_exe and exe_entry not in names:
+        fail("分发包缺少 DiskCleaner.exe 启动器（--require-exe 要求使用 MinGW gcc 编译）。")
+    if not require_exe and exe_entry not in names and prefix + "DiskCleaner.bat" not in names:
+        fail("分发包缺少启动器（DiskCleaner.exe 或 DiskCleaner.bat）。")
+    log("  校验  : 分发包包含 %s" % ("DiskCleaner.exe" if exe_entry in names else "DiskCleaner.bat"))
+
+
 def main():
     if os.name != "nt":
         fail("便携包构建仅支持 Windows。")
+
+    require_exe = "--require-exe" in sys.argv[1:]
 
     log("=" * 46)
     log("  DiskCleaner 便携包构建")
@@ -353,15 +373,22 @@ def main():
     prune_embed()
     copy_project()
     make_launcher()
+    exe_path = os.path.join(PORTABLE, "DiskCleaner.exe")
+    if require_exe and not os.path.isfile(exe_path):
+        fail("未生成 DiskCleaner.exe 启动器（--require-exe 要求），请安装 MinGW gcc 后重试。")
     count = make_zip()
+    verify_zip(require_exe=require_exe)
 
     size_mb = os.path.getsize(ZIP_PATH) / 1024 / 1024
-    launcher = "DiskCleaner.exe" if os.path.isfile(os.path.join(PORTABLE, "DiskCleaner.exe")) else "DiskCleaner.bat"
+    has_exe = os.path.isfile(exe_path)
+    launcher = "DiskCleaner.exe" if has_exe else "DiskCleaner.bat"
     log("")
     log("=" * 46)
     log("  构建成功")
     log("=" * 46)
     log("  产物  : %s" % ZIP_PATH)
+    if has_exe:
+        log("  EXE   : %s" % exe_path)
     log("  大小  : %.2f MB（%d 个文件）" % (size_mb, count))
     log("  启动器: %s" % launcher)
     log("=" * 46)

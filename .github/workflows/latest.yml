@@ -1,0 +1,92 @@
+name: Latest Build
+
+# 每次推送 main 自动构建最新便携包：
+#   1) 上传 Actions 构建产物（DiskCleaner-portable-latest）
+#   2) 更新滚动预发布 Release `latest`，固定下载地址：
+#      https://github.com/<owner>/<repo>/releases/download/latest/DiskCleaner-portable.zip
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: latest-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建最新便携包
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: 安装 MinGW（编译原生启动器）
+        run: choco install mingw -y --no-progress
+        continue-on-error: true
+
+      - name: 校验版本号与 CHANGELOG 一致
+        run: python scripts/check_version.py
+
+      - name: 构建便携包（强制要求 DiskCleaner.exe）
+        shell: pwsh
+        run: |
+          python scripts/build_portable.py --require-exe 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            $msg = (Get-Content build.log -Tail 12) -join " | "
+            Write-Host "::error title=BuildFailed::$msg"
+            exit 1
+          }
+
+      - name: 校验 exe 版本与 zip 内容
+        shell: pwsh
+        run: |
+          $version = (python scripts/release.py --show).Trim()
+          $exe = 'dist/DiskCleaner-portable/DiskCleaner.exe'
+          if (-not (Test-Path $exe)) {
+            Write-Host "::error title=MissingExe::未生成 $exe"
+            exit 1
+          }
+          $fileVersion = (Get-Item $exe).VersionInfo.FileVersion
+          Write-Host "VERSION=$version exe=$fileVersion"
+          if ($fileVersion -notlike "$version*") {
+            Write-Host "::error title=VersionMismatch::exe 版本 $fileVersion 与 VERSION $version 不一致"
+            exit 1
+          }
+          python -c "import zipfile; z=zipfile.ZipFile('dist/DiskCleaner-portable.zip'); assert 'DiskCleaner-portable/DiskCleaner.exe' in z.namelist(); print('zip contains DiskCleaner.exe')"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: 上传最新便携包产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiskCleaner-portable-latest
+          path: dist/DiskCleaner-portable.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: 更新 latest 预发布（固定下载地址）
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $repo = "${{ github.repository }}"
+          gh release view latest --repo $repo 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create latest dist/DiskCleaner-portable.zip --repo $repo --target "${{ github.sha }}" --title "DiskCleaner latest build" --prerelease --notes "main 分支最新自动构建，包含最新 DiskCleaner.exe。"
+          } else {
+            gh release upload latest dist/DiskCleaner-portable.zip --repo $repo --clobber
+          }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error title=PublishFailed::更新 latest 预发布失败"
+            exit 1
+          }

@@ -35,12 +35,30 @@ jobs:
       - name: 构建便携包
         shell: pwsh
         run: |
-          python scripts/build_portable.py 2>&1 | Tee-Object -FilePath build.log
+          python scripts/build_portable.py --require-exe 2>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) {
             $msg = (Get-Content build.log -Tail 12) -join " | "
             Write-Host "::error title=BuildFailed::$msg"
             exit 1
           }
+
+      - name: 校验 exe 版本与 zip 内容
+        shell: pwsh
+        run: |
+          $version = (python scripts/release.py --show).Trim()
+          $exe = 'dist/DiskCleaner-portable/DiskCleaner.exe'
+          if (-not (Test-Path $exe)) {
+            Write-Host "::error title=MissingExe::未生成 $exe"
+            exit 1
+          }
+          $fileVersion = (Get-Item $exe).VersionInfo.FileVersion
+          Write-Host "VERSION=$version exe=$fileVersion"
+          if ($fileVersion -notlike "$version*") {
+            Write-Host "::error title=VersionMismatch::exe 版本 $fileVersion 与 VERSION $version 不一致"
+            exit 1
+          }
+          python -c "import zipfile; z=zipfile.ZipFile('dist/DiskCleaner-portable.zip'); assert 'DiskCleaner-portable/DiskCleaner.exe' in z.namelist(); print('zip contains DiskCleaner.exe')"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: 发布 Release
         env:

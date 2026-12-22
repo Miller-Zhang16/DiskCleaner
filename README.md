@@ -131,6 +131,7 @@ C_improve/
 │   └── release.py              # Version bump + CHANGELOG + tag
 ├── .github/workflows/
 │   ├── ci.yml                  # Checks: ruff / compile / imports / version consistency
+│   ├── latest.yml              # Auto-builds latest portable package on every push to main
 │   └── release.yml             # Builds and publishes a Release on tag push
 ├── data/
 │   ├── settings.ini            # Configuration (editable in Notepad)
@@ -408,10 +409,14 @@ match official Releases exactly.
 ```bash
 # Or call the script directly (identical to CI behavior)
 python scripts/build_portable.py
+
+# CI / release mode: fail if the native DiskCleaner.exe launcher cannot be produced
+python scripts/build_portable.py --require-exe
 ```
 
 Build pipeline: download embeddable interpreter → integrate tkinter → configure `_pth` → copy sources and
-config → compile the `DiskCleaner.exe` launcher → pack the zip.
+config → compile the `DiskCleaner.exe` launcher → pack the zip → verify the zip contains the launcher.
+`--require-exe` also fails the build if `DiskCleaner.exe` is missing instead of falling back to `.bat`.
 
 ---
 
@@ -591,6 +596,7 @@ C_improve/
 │   └── release.py              # 版本递增 + CHANGELOG + 打 tag
 ├── .github/workflows/
 │   ├── ci.yml                  # 提交检查：ruff / 编译 / 导入 / 版本一致性
+│   ├── latest.yml              # 每次推送 main 自动构建最新便携包
 │   └── release.yml             # 打 tag 自动构建并发布 Release
 ├── data/
 │   ├── settings.ini            # 配置文件（可用记事本编辑）
@@ -855,9 +861,13 @@ build.bat
 ```bash
 # 也可直接调用脚本（CI 与本地行为一致）
 python scripts/build_portable.py
+
+# CI / 发布模式：强制要求生成原生 DiskCleaner.exe，缺失则构建失败
+python scripts/build_portable.py --require-exe
 ```
 
-构建流程：下载 embeddable 解释器 → 集成 tkinter → 配置 `_pth` → 拷贝源码与配置 → 编译 `DiskCleaner.exe` 启动器 → 打包 zip。
+构建流程：下载 embeddable 解释器 → 集成 tkinter → 配置 `_pth` → 拷贝源码与配置 → 编译 `DiskCleaner.exe` 启动器 → 打包 zip → 校验 zip 内启动器。
+默认在无编译器时降级为 `DiskCleaner.bat`；`--require-exe` 下若未生成 `DiskCleaner.exe` 会直接失败，不会产出缺少 exe 的分发包。
 
 ---
 
@@ -905,9 +915,12 @@ python scripts/release.py --show
 | 工作流 | 触发条件 | 动作 |
 |--------|----------|------|
 | `ci.yml` | 推送到 `main`、提交 PR、手动 | ruff 检查、编译检查、导入检查、版本/CHANGELOG 一致性校验 |
-| `release.yml` | 推送 `v*` tag、手动 | 校验 tag 与版本号一致 → 构建便携包 → 创建 GitHub Release 并上传 zip |
+| `latest.yml` | 推送到 `main`、手动 | 构建便携包（强制 `DiskCleaner.exe`）→ 校验 exe 版本与 zip 内容 → 上传 Artifact → 更新 `latest` 预发布 |
+| `release.yml` | 推送 `v*` tag、手动 | 校验 tag 与版本号一致 → 构建便携包（强制 `DiskCleaner.exe`）→ 校验 exe 版本 → 创建 GitHub Release 并上传 zip |
 
-> 发布产物挂在 Release 页面，用户下载 `DiskCleaner-portable.zip` 解压即可，无需自行构建。
+> 每次推送 `main` 都会在 Actions 产物中提供 `DiskCleaner-portable-latest`，并同步更新固定下载地址
+> `https://github.com/Miller-Zhang16/DiskCleaner/releases/download/latest/DiskCleaner-portable.zip`；
+> 发布产物挂在 Release 页面，解压后运行 `DiskCleaner.exe` 即可。
 
 ---
 
