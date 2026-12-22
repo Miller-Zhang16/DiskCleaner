@@ -603,6 +603,8 @@ class CleanupApp:
         self.config.reload()
         for t in self.targets:
             t["_checked"] = self.config.target_default(t["key"], t.get("default", False))
+            if t.get("dism"):
+                t["reset_base"] = self.config.dism_reset_base
         self.suggest_tab.refresh_rows()
         self.settings_tab.load()
         self.refresh_disk()

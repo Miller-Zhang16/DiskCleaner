@@ -293,6 +293,19 @@ def execute_target(target, cancel=None, log=None, skip_paths=None,
             return freed, 1, [], None
         return 0, 0, [], msg
 
+    if target.get("dism"):
+        from .dism import cleanup_component_store
+        ok, freed, msg = cleanup_component_store(
+            reset_base=bool(target.get("reset_base", False)),
+            cancel=cancel, log=log)
+        if log:
+            log("[%s] %s" % (name, msg))
+        if ok:
+            return freed, 1, [], None
+        if cancel is not None and cancel.is_set():
+            return 0, 0, [], msg
+        return 0, 0, [(name, msg)], msg
+
     dirs, files = resolve_target_paths(target)
     if target.get("trash"):
         return _trash_target(target, dirs, files, min_age, now, cancel, log)

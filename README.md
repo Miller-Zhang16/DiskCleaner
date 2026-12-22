@@ -50,9 +50,11 @@ Items are classified by path rules plus file extension, and color-coded in the l
 > **never** marked as "cleanable".
 
 ### 3. Automatic Temp File Cleanup
-18 built-in **conservative and safe** cleanup targets can be selected and executed directly. Targets that
+19 built-in **conservative and safe** cleanup targets can be selected and executed directly. Targets that
 require administrator privileges trigger a UAC prompt from the system when you click
-"Restart as Administrator".
+"Restart as Administrator". The optional **DISM Component Cleanup (WinSxS)** target calls the built-in
+`DISM /Online /Cleanup-Image /StartComponentCleanup` (admin, takes several minutes); `/ResetBase` can be
+enabled in Settings when more space is needed.
 
 ### 4. Cleanup Suggestions + One-Click Apply
 Each cleanup target shows its **estimated reclaimable space, category, risk level, and description**.
@@ -119,7 +121,7 @@ C_improve/
 │   ├── icon.ico                # App icon (window + exe resource)
 │   └── logo.png                # Brand mark (sidebar + README)
 ├── release/
-│   └── DiskCleaner-v1.4.0-win64.zip   # Ready-to-run package for reviewers
+│   └── DiskCleaner-v1.4.1-win64.zip   # Ready-to-run package for reviewers
 ├── launcher/                   # Native C launcher source
 │   ├── launcher.c              # Spawns python-embed\pythonw.exe
 │   └── launcher.rc             # Icon and version info resource
@@ -265,6 +267,7 @@ log_max_bytes = 1048576      ; Max size of one log file before rotation
 log_backup_count = 3         ; Number of rotated logs to keep
 window_geometry = 1120x740   ; Window size (saved on exit)
 confirm_before_clean = true  ; Ask for confirmation before cleaning
+dism_reset_base = false      ; Add /ResetBase to DISM cleanup (installed updates become uninstallable)
 
 [Targets]
 ; Selection state of each cleanup target, true = selected by default
@@ -329,7 +332,7 @@ starting a cleanup respond immediately instead of queueing behind bulk estimatio
 The following are **never** offered as cleanup targets and cannot be deleted via the context menu:
 
 - `hiberfil.sys`, `pagefile.sys`, `swapfile.sys` (use `powercfg /h off` if needed)
-- `WinSxS` (use `DISM /StartComponentCleanup` if needed)
+- `WinSxS` (use the built-in DISM Component Cleanup target, or `DISM /StartComponentCleanup`)
 - `C:\Windows\Installer`, `System32`
 - The `$Recycle.Bin` directory itself, and shadow copies
 - User data folders such as Desktop / Documents / Downloads (listed only as high-risk optional targets in
@@ -517,8 +520,9 @@ Released under the [MIT License](LICENSE).
 > 分类仅用于辅助判断，**不会**把桌面、文档、下载等用户数据目录标记为「可清理」。
 
 ### 3. 自动清理临时文件
-内置 18 个「保守且安全」的清理项，可直接勾选执行；需要管理员权限的项会在点击
-「以管理员身份重启」时由系统自行弹出 UAC 授权。
+内置 19 个「保守且安全」的清理项，可直接勾选执行；需要管理员权限的项会在点击
+「以管理员身份重启」时由系统自行弹出 UAC 授权。可选的「DISM 组件清理（WinSxS）」调用系统
+`DISM /Online /Cleanup-Image /StartComponentCleanup`（需管理员、耗时数分钟），需要更多空间时可在设置页开启 `/ResetBase`。
 
 ### 4. 清理建议 + 一键采用建议
 每个清理项都会显示**预估可释放空间、分类、风险等级与说明**；
@@ -577,7 +581,7 @@ C_improve/
 │   ├── icon.ico                # 应用图标（窗口 + exe 资源）
 │   └── logo.png                # 品牌标识（侧边栏 + README）
 ├── release/
-│   └── DiskCleaner-v1.4.0-win64.zip   # 可直接分发的便携包
+│   └── DiskCleaner-v1.4.1-win64.zip   # 可直接分发的便携包
 ├── launcher/                   # 原生 C 启动器源码
 │   ├── launcher.c              # 拉起 python-embed\pythonw.exe
 │   └── launcher.rc             # 图标与版本信息资源
@@ -723,6 +727,7 @@ log_max_bytes = 1048576      ; 单份日志最大字节数，超出后滚动
 log_backup_count = 3         ; 保留的历史日志份数
 window_geometry = 1120x740   ; 窗口尺寸（退出时自动保存）
 confirm_before_clean = true  ; 清理前是否二次确认
+dism_reset_base = false      ; DISM 组件清理附加 /ResetBase（已安装更新将无法卸载）
 
 [Targets]
 ; 各清理项的勾选状态，true 表示默认勾选
@@ -784,7 +789,7 @@ C:\Temp\MyAppCache
 以下内容**不会**作为可清理项出现，也不允许通过右键删除：
 
 - `hiberfil.sys`、`pagefile.sys`、`swapfile.sys`（如需处理请用 `powercfg /h off`）
-- `WinSxS`（如需清理请用 `DISM /StartComponentCleanup`）
+- `WinSxS`（如需清理请用内置的「DISM 组件清理」项，或手动执行 `DISM /StartComponentCleanup`）
 - `C:\Windows\Installer`、`System32`
 - `$Recycle.Bin` 目录本身、卷影副本
 - 桌面 / 文档 / 下载等用户数据目录（仅在「清理建议」中作为高风险可选项列出，默认不勾选）

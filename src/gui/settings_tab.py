@@ -94,6 +94,15 @@ class SettingsTab(ttk.Frame):
                         style="Card.TCheckbutton").pack(
             anchor="w", padx=14, pady=10)
 
+        # DISM 组件清理是否附加 /ResetBase
+        self.dism_reset_var = tk.BooleanVar()
+        self.dism_card = theme.card(left)
+        self.dism_card.pack(fill="x", pady=(0, 10))
+        ttk.Checkbutton(self.dism_card, text=tr("settings.dism_reset_base"),
+                        variable=self.dism_reset_var,
+                        style="Card.TCheckbutton").pack(
+            anchor="w", padx=14, pady=10)
+
         # 右列：大文件 + 历史 + 日志
         right = tk.Frame(outer, background=theme.BG)
         right.pack(side="left", fill="y", padx=(12, 0), pady=(0, 6))
@@ -167,6 +176,7 @@ class SettingsTab(ttk.Frame):
             val = cfg.get(GENERAL, key, "")
             self.vars[key].set(val)
         self.confirm_var.set(cfg.confirm_before_clean)
+        self.dism_reset_var.set(cfg.dism_reset_base)
 
     def save(self):
         """校验并写入配置。"""
@@ -203,6 +213,8 @@ class SettingsTab(ttk.Frame):
             cfg.set(GENERAL, key, var.get().strip())
         cfg.set(GENERAL, "confirm_before_clean",
                 "true" if self.confirm_var.get() else "false")
+        cfg.set(GENERAL, "dism_reset_base",
+                "true" if self.dism_reset_var.get() else "false")
 
         ok = cfg.save()
         if not ok:
@@ -212,6 +224,10 @@ class SettingsTab(ttk.Frame):
 
         # 保留条数上限可能被改，同步到已存在的历史对象
         self.app.history.max_records = cfg.history_max_records
+        # DISM 开关立即同步到已构建的清理项目标，无需重启
+        for t in self.app.targets:
+            if t.get("dism"):
+                t["reset_base"] = cfg.dism_reset_base
         self.app.set_status(tr("settings.status.saved"))
         self.app.logger.info("用户保存设置：%s" % cfg.path)
         if cfg.language != old_language:

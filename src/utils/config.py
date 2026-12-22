@@ -30,6 +30,7 @@ DEFAULTS = {
     "log_backup_count": "3",
     "window_geometry": "1120x740",
     "confirm_before_clean": "true",   # 清理前是否二次确认
+    "dism_reset_base": "false",       # DISM 组件清理是否附加 /ResetBase（会固化已安装更新）
 }
 
 
@@ -184,6 +185,10 @@ class Config:
     @property
     def confirm_before_clean(self):
         return self.get_bool(GENERAL, "confirm_before_clean", True)
+
+    @property
+    def dism_reset_base(self):
+        return self.get_bool(GENERAL, "dism_reset_base", False)
 
     def set_window_geometry(self, geometry):
         self.set(GENERAL, "window_geometry", geometry)

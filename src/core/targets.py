@@ -18,6 +18,8 @@
     default      默认是否勾选（安全项为 True）
     min_age      只清理该时长（秒）之前的项目
     trash        True 表示删除时移入回收站（用户数据类）
+    dism         True 表示调用系统 DISM 清理组件存储（WinSxS），不按路径删除
+    dynamic_size True 表示释放量需实际执行后才能确定，估算阶段不给出数字
     busy_processes 清理前需要检测的进程名，运行中则跳过该项
     blocked      自定义目录命中受保护路径段时记录段名，该项不可清理
     desc / note  说明与额外提示
@@ -48,6 +50,7 @@ def _builtin_targets(config):
     U = expand_path(r"%USERPROFILE%")
     W = r"C:\Windows"
     temp_min_age = config.temp_min_age_seconds if config is not None else DEFAULT_TEMP_MIN_AGE
+    dism_reset_base = bool(getattr(config, "dism_reset_base", False)) if config is not None else False
 
     def browser_cache(sub, vendor_path):
         base = os.path.join(L, *vendor_path)
@@ -120,6 +123,11 @@ def _builtin_targets(config):
              desc="系统实时内核事件报告"),
 
         # ---------------- 可选 / 默认不勾 ----------------
+        dict(key="dism_cleanup", name="DISM 组件清理（WinSxS）",
+             paths=[], dism=True, dynamic_size=True, reset_base=dism_reset_base,
+             category="系统文件", risk="中", needs_admin=True, default=False,
+             desc="调用系统 DISM 回收被取代的旧组件，不手动删除 WinSxS",
+             note="耗时数分钟；可在设置页开启 /ResetBase 以释放更多空间"),
         dict(key="recycle", name="清空回收站",
              paths=[], recycle=True,
              category="回收站", risk="中", needs_admin=False, default=False,

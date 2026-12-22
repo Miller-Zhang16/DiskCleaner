@@ -76,7 +76,9 @@ class SuggestTab(ttk.Frame):
     # ---------------- 行渲染 ----------------
 
     def _values(self, t):
-        if t.get("_size") is None:
+        if t.get("dynamic_size"):
+            size_str = tr("suggest.size.dynamic")
+        elif t.get("_size") is None:
             size_str = tr("suggest.calculating")
         else:
             size_str = fmt_size(t["_size"]) + (" ≥" if t.get("_trunc") else "")
@@ -245,11 +247,16 @@ class SuggestTab(ttk.Frame):
 
         if self.app.config.confirm_before_clean:
             names = self._preview_lines(selected)
-            est = sum((t["_size"] or 0) for t in selected)
+            est = sum((t["_size"] or 0) for t in selected if not t.get("dynamic_size"))
+            if any(t.get("dynamic_size") for t in selected):
+                size_text = (tr("suggest.preview.dynamic_total", size=fmt_size(est))
+                             if est else tr("suggest.size.dynamic"))
+            else:
+                size_text = fmt_size(est)
             if not messagebox.askyesno(
                     tr("suggest.msg.confirm_title"),
                     tr("suggest.msg.confirm", count=len(selected), names=names,
-                       size=fmt_size(est))):
+                       size=size_text)):
                 return
         self.app.run_cleanup(selected)
 
@@ -257,10 +264,18 @@ class SuggestTab(ttk.Frame):
         """确认框中的逐项清单：名称、体积、风险与实际路径。"""
         lines = []
         for t in selected:
-            size = fmt_size(t.get("_size") or 0)
+            if t.get("dynamic_size"):
+                size = tr("suggest.size.dynamic")
+            else:
+                size = fmt_size(t.get("_size") or 0)
             risk = tr("suggest.preview.risk") if t.get("risk") == "高" else ""
             lines.append(tr("suggest.preview.item", name=t["name"],
                             size=size, risk=risk))
+            if t.get("dism"):
+                lines.append(tr("suggest.preview.dism"))
+                if t.get("reset_base"):
+                    lines.append(tr("suggest.preview.dism_resetbase"))
+                continue
             if t.get("recycle"):
                 lines.append(tr("suggest.preview.recycle"))
                 continue
