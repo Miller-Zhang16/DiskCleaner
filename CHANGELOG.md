@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-23
+
 ### 变更
 
 - 固定 exe 构建工作流：新增 `latest.yml`，每次推送 `main` 自动构建并强制校验 `DiskCleaner.exe` 与版本号，上传 Actions 产物并更新 `latest` 预发布；`build_portable.py` 新增 `--require-exe` 与产物校验，`release.yml` 同样强制校验 exe
