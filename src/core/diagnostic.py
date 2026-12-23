@@ -23,12 +23,21 @@ def _safe_mtime(path):
         return 0
 
 
-def _read_text(path, limit=200_000):
+def _read_tail_lines(path, limit=200_000, max_lines=200):
+    """读取文件末尾的最后 ``max_lines`` 行，避免大文件只取到开头旧数据。"""
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            return f.read(limit)
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            start = max(0, size - limit)
+            f.seek(start)
+            data = f.read()
     except OSError:
-        return ""
+        return []
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]  # 起始位置可能落在某行中间，丢弃残行
+    return lines[-max_lines:]
 
 
 def build_diagnostics(dest_zip, data_root=None):
@@ -70,13 +79,18 @@ def build_diagnostics(dest_zip, data_root=None):
 
         history = os.path.join(data, "history.jsonl")
         if os.path.isfile(history):
-            tail = _read_text(history).splitlines()[-200:]
+            tail = _read_tail_lines(history)
             zf.writestr("history/recent.jsonl", "\n".join(tail) + "\n")
             count += 1
 
         growth = os.path.join(data, "growth.json")
         if os.path.isfile(growth):
             zf.write(growth, "growth.json")
+            count += 1
+
+        migrations = os.path.join(data, "migrations.json")
+        if os.path.isfile(migrations):
+            zf.write(migrations, "migrations.json")
             count += 1
 
     return count

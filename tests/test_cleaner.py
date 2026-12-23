@@ -17,6 +17,7 @@ import pytest
 from src.core.cleaner import (
     PROTECTED_PATHS,
     delete_tree_contents,
+    is_protected_delete_path,
     is_within,
     unlink_file,
 )
@@ -184,3 +185,30 @@ def test_junction_target_outside_root_not_deleted(tmp_path):
 def test_protected_paths_cover_critical_top_level():
     for p in ["c:\\", "c:\\windows", "c:\\program files", "c:\\users"]:
         assert p in PROTECTED_PATHS
+
+
+def test_protected_delete_path_blocks_system_trees():
+    for p in [
+        r"C:\Windows",
+        r"C:\Windows\System32\drivers\etc\hosts",
+        r"C:\Program Files\SomeApp\app.exe",
+        r"C:\Program Files (x86)\SomeApp\app.exe",
+        r"C:\ProgramData\Microsoft\Windows\foo.dat",
+        r"C:\$Recycle.Bin\S-1-5-21",
+        r"C:\Recovery",
+        r"C:\PerfLogs",
+        "C:\\",
+        r"C:\Users",
+    ]:
+        assert is_protected_delete_path(p) is True, p
+
+
+def test_protected_delete_path_allows_user_and_other_drive():
+    for p in [
+        r"C:\Users\me\Downloads\video.mp4",
+        r"C:\Users\me\Documents\big.zip",
+        r"C:\Windows.old\backup.bin",
+        r"C:\Windows2\scratch.txt",
+        r"D:\Projects\build.bin",
+    ]:
+        assert is_protected_delete_path(p) is False, p

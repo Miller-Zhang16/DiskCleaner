@@ -31,18 +31,52 @@ def default_skip_paths():
 
 
 # 禁止直接删除的顶层关键路径（浏览页右键删除时的保护名单）
-PROTECTED_PATHS = {
+# 仅保护目录本身，允许操作其下的用户数据
+PROTECTED_EXACT = {
     "c:\\",
+    "c:\\users",
+}
+
+# 这些顶层目录连同其下任意子路径都禁止直接删除
+PROTECTED_TREES = {
     "c:\\windows",
     "c:\\program files",
     "c:\\program files (x86)",
     "c:\\programdata",
-    "c:\\users",
     "c:\\system volume information",
     "c:\\$recycle.bin",
     "c:\\recovery",
     "c:\\perflogs",
 }
+
+PROTECTED_PATHS = PROTECTED_EXACT | PROTECTED_TREES
+
+_PROTECTED_EXACT_NORM = {p.rstrip("\\/") for p in PROTECTED_EXACT}
+_PROTECTED_TREES_NORM = {p.rstrip("\\/") for p in PROTECTED_TREES}
+
+
+def is_protected_delete_path(path):
+    """判断路径是否命中浏览页/大文件页的直接删除保护。
+
+    同时检查绝对路径与 realpath，避免通过 junction / 符号链接绕过；
+    禁止删除系统目录本身及其任意子路径，但 ``C:\\Users`` 只保护目录本身，
+    允许删除其下的用户文件。
+    """
+    if not path:
+        return False
+    candidates = []
+    try:
+        candidates.append(os.path.normcase(os.path.abspath(path)).rstrip("\\/"))
+        candidates.append(os.path.normcase(os.path.realpath(path)).rstrip("\\/"))
+    except OSError:
+        return False
+    for cand in candidates:
+        if cand in _PROTECTED_EXACT_NORM:
+            return True
+        for root in _PROTECTED_TREES_NORM:
+            if cand == root or cand.startswith(root + "\\"):
+                return True
+    return False
 
 
 def is_within(root_real, candidate):

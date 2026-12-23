@@ -8,6 +8,13 @@
 ### 变更
 
 - 固定 exe 构建工作流：新增 `latest.yml`，每次推送 `main` 自动构建并强制校验 `DiskCleaner.exe` 与版本号，上传 Actions 产物并更新 `latest` 预发布；`build_portable.py` 新增 `--require-exe` 与产物校验，`release.yml` 同样强制校验 exe
+- 诊断包补充导出迁移记录 `migrations.json`，便于排查软件迁移与快捷方式修复问题
+
+### 修复
+
+- 修复 Edge / Chrome 浏览器缓存路径重复拼接 `Default\Default`，导致浏览器缓存清理实际找不到目录的问题
+- 修复浏览页与大文件页删除保护只拦截顶层系统目录本身的问题：现在 Windows、Program Files、ProgramData 等目录下的任意子路径也会被阻止，并同时检查 realpath 防止通过链接绕过；`C:\Users` 仍只保护目录本身，不影响删除用户文件
+- 修复诊断包中的「最近历史记录」实际读取文件开头旧记录的问题，改为读取文件末尾最近 200 行
 
 ## [1.4.1] - 2026-12-22
 

@@ -6,7 +6,7 @@ import shutil
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from ..core.cleaner import PROTECTED_PATHS, default_skip_paths, execute_target
+from ..core.cleaner import default_skip_paths, execute_target, is_protected_delete_path
 from ..core.growth import GrowthStore
 from ..core.history import History
 from ..core.migrator import MigrationStore
@@ -464,8 +464,7 @@ class CleanupApp:
 
     def run_delete(self, path, kind):
         """删除浏览页选中的单个文件/目录（需二次确认）。"""
-        norm = os.path.normcase(os.path.abspath(path)).rstrip("\\")
-        if norm in {p.rstrip("\\") for p in PROTECTED_PATHS}:
+        if is_protected_delete_path(path):
             messagebox.showwarning(tr("app.msg.blocked_title"),
                                    tr("app.msg.blocked", path=path))
             return

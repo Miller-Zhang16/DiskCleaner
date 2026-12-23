@@ -12,12 +12,16 @@ def _paths(targets, key):
 
 def test_browser_cache_covers_default_profile():
     paths = _paths(build_targets(None), "chrome_cache")
-    assert any(p.endswith("Cache") and "Default" in p for p in paths)
+    assert any(p.endswith("User Data\\Default\\Cache") for p in paths)
+    assert not any("\\Default\\Default\\" in p for p in paths)
 
 
 def test_browser_cache_covers_extra_profiles():
     paths = _paths(build_targets(None), "edge_cache")
-    assert any("Profile *" in p for p in paths)
+    assert any(p.endswith("User Data\\Profile *\\Cache") for p in paths)
+    assert any(p.endswith("User Data\\Profile *\\Service Worker\\CacheStorage")
+               for p in paths)
+    assert not any("\\Default\\Default\\" in p for p in paths)
 
 
 def test_busy_targets_reports_running_browser(monkeypatch):

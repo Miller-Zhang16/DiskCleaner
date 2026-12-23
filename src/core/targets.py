@@ -52,7 +52,7 @@ def _builtin_targets(config):
     temp_min_age = config.temp_min_age_seconds if config is not None else DEFAULT_TEMP_MIN_AGE
     dism_reset_base = bool(getattr(config, "dism_reset_base", False)) if config is not None else False
 
-    def browser_cache(sub, vendor_path):
+    def browser_cache(vendor_path):
         base = os.path.join(L, *vendor_path)
         # 同时覆盖默认配置与多配置文件用户（Profile 1、Profile 2…）
         profiles = ["Default", "Profile *"]
@@ -80,13 +80,13 @@ def _builtin_targets(config):
              category="缓存临时", risk="低", needs_admin=False, default=True,
              desc="商店应用的本地缓存与临时状态"),
         dict(key="edge_cache", name="Edge 浏览器缓存",
-             paths=browser_cache("edge", ("Microsoft", "Edge", "User Data", "Default")),
+             paths=browser_cache(("Microsoft", "Edge", "User Data")),
              category="缓存临时", risk="低", needs_admin=False, default=True,
              desc="仅清理缓存子目录，不影响书签、密码、历史",
              busy_processes=("msedge",),
              note="建议先关闭 Edge 浏览器"),
         dict(key="chrome_cache", name="Chrome 浏览器缓存",
-             paths=browser_cache("chrome", ("Google", "Chrome", "User Data", "Default")),
+             paths=browser_cache(("Google", "Chrome", "User Data")),
              category="缓存临时", risk="低", needs_admin=False, default=True,
              desc="仅清理缓存子目录，不影响书签、密码、历史",
              busy_processes=("chrome", "chromium"),
