@@ -313,6 +313,9 @@ class CleanupApp:
         self.log_btn = ttk.Button(bar, text=tr("app.btn.log_show"),
                                   style="Ghost.TButton", command=self.toggle_log)
         self.log_btn.pack(side="right")
+        # 清理进行中才显示，用于中止长时间任务（例如 DISM 组件清理）
+        self.cancel_btn = ttk.Button(bar, text=tr("app.btn.cancel_clean"),
+                                     style="Ghost.TButton", command=self.cancel_clean)
 
     def _build_log(self, parent):
         self.log_visible = False
@@ -434,10 +437,14 @@ class CleanupApp:
         trash_count = 0
         all_skipped = []
         results = []
-        for t in selected:
+        total = len(selected)
+        self.runner.emit("clean", gen, "clean_progress",
+                         {"done": 0, "total": total, "name": ""})
+        for idx, t in enumerate(selected, 1):
             if ev.is_set():
                 break
-            self.runner.emit("clean", gen, "log", "开始清理：%s …" % t["name"])
+            self.runner.emit("clean", gen, "log",
+                             tr("app.clean.log_start", name=t["name"]))
 
             def logln(msg, g=gen):
                 self.runner.emit("clean", g, "log", msg)
@@ -455,7 +462,10 @@ class CleanupApp:
                 "name": t["name"], "freed": freed,
                 "deleted": deleted, "skipped": len(skipped)})
             if msg:
-                self.runner.emit("clean", gen, "log", "  %s 提示：%s" % (t["name"], msg))
+                self.runner.emit("clean", gen, "log",
+                                 tr("app.clean.log_hint", name=t["name"], msg=msg))
+            self.runner.emit("clean", gen, "clean_progress",
+                             {"done": idx, "total": total, "name": t["name"]})
         self.runner.emit("clean", gen, "clean_done", {
             "freed": total_freed, "deleted": total_deleted, "skipped": all_skipped,
             "cancelled": ev.is_set(), "refresh": None, "title": tr("app.clean_title"),
@@ -544,6 +554,13 @@ class CleanupApp:
     def handle_clean(self, kind, payload):
         if kind == "log":
             self.log_line(payload)
+        elif kind == "clean_progress":
+            total = max(1, int(payload.get("total") or 1))
+            done = int(payload.get("done") or 0)
+            name = payload.get("name") or ""
+            text = (tr("app.clean.progress", done=done, total=total, name=name)
+                    if name else tr("app.clean_title"))
+            self.update_progress(done, maximum=total, text=text)
         elif kind == "clean_done":
             self.end_busy()
             self.skipped_total = payload["skipped"]
@@ -634,10 +651,21 @@ class CleanupApp:
     def begin_busy(self):
         self.running = True
         self.begin_progress()
+        self.cancel_btn.state(["!disabled"])
+        self.cancel_btn.pack(side="right", padx=(0, 8))
 
     def end_busy(self):
         self.running = False
         self.end_progress()
+        self.cancel_btn.pack_forget()
+
+    def cancel_clean(self):
+        """中止当前清理任务：只置位取消事件，保留已完成部分的结果与历史。"""
+        if not self.running:
+            return
+        self.runner.cancel("clean")
+        self.set_status(tr("app.status.cancelling"))
+        self.cancel_btn.state(["disabled"])
 
     def begin_progress(self, text=None, maximum=None, value=0):
         """在状态栏显示进度条。

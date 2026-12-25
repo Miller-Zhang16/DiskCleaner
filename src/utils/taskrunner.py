@@ -75,11 +75,16 @@ class TaskRunner:
         """提交任务到指定通道。fn(gen, ev)。
 
         priority 越小越先执行；lane 可覆盖通道默认的工作线程。
+        若上一轮已被 ``cancel`` 置位（但未 ``reset``），这里换一个新事件，
+        避免新任务一提交就被判定为已取消。
         """
         if name not in self._channels:
             raise KeyError("未注册的通道: %s" % name)
         lane = lane or self._lanes.get(name, LANE_BATCH)
         gen, ev = self._channels[name]
+        if ev.is_set():
+            ev = threading.Event()
+            self._channels[name] = [gen, ev]
         self._queues[lane].put((priority, self._next_seq(), (name, gen, ev, fn)))
 
     def emit(self, name, gen, kind, payload):
@@ -91,6 +96,16 @@ class TaskRunner:
         gen, ev = self._channels[name]
         ev.set()
         self._channels[name] = [gen + 1, threading.Event()]
+
+    def cancel(self, name):
+        """只置位取消事件，不更换世代号。
+
+        与 ``reset`` 的区别：任务仍会把带 ``cancelled`` 标记的结果回报，
+        适合清理这类需要保留「已完成部分」且要通知界面的长任务。
+        """
+        channel = self._channels.get(name)
+        if channel is not None:
+            channel[1].set()
 
     def current_gen(self, name):
         return self._channels[name][0]

@@ -16,7 +16,7 @@ import os
 import stat
 import time
 
-from ..utils.fmt import fmt_size, is_reparse_point, scandir_robust
+from ..utils.fmt import fmt_size, is_reparse_point, long_path, scandir_robust
 from .processes import running_processes
 from .recycle import empty_recycle_bin_all
 from .runtime import app_root
@@ -89,6 +89,22 @@ def is_within(root_real, candidate):
         return False
 
 
+def _long_exists(path):
+    """长路径感知的存在性检查（普通形式失败时尝试长路径前缀形式）。"""
+    try:
+        os.stat(path)
+        return True
+    except OSError:
+        pass
+    if os.name == "nt":
+        try:
+            os.stat(long_path(path))
+            return True
+        except OSError:
+            return False
+    return False
+
+
 def unlink_file(path):
     """删除单个文件。返回 ``(size_or_None, error_or_None)``。"""
     try:
@@ -96,26 +112,43 @@ def unlink_file(path):
     except OSError:
         size = 0
 
-    last_err = None
-    for _ in range(3):
+    # 长路径（≥240 字符）先按普通路径尝试，失败后再用 \\?\ 形式重试，
+    # 与回收站模块的长路径处理保持一致。
+    targets = [path]
+    if os.name == "nt":
         try:
-            os.remove(path)
-            return size, None
-        except FileNotFoundError:
-            return 0, None
-        except PermissionError as e:
-            last_err = e
+            absolute = os.path.abspath(path)
+        except (OSError, ValueError):
+            absolute = ""
+        if absolute and not absolute.startswith("\\\\?\\") and len(absolute) >= 240:
+            targets.append(long_path(path))
+
+    last_err = None
+    for target in targets:
+        for _ in range(3):
             try:
-                os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
-            except OSError:
-                pass
-            time.sleep(0.15)
-        except OSError as e:
-            last_err = e
-            if getattr(e, "winerror", None) == 32:  # 文件被占用
-                time.sleep(0.2)
-                continue
-            break
+                os.remove(target)
+                return size, None
+            except FileNotFoundError as e:
+                # 超过 260 字符时旧 API 会报「找不到文件」，但文件其实还在，
+                # 此时换成长路径形式重试，不能当成已删除。
+                if _long_exists(path):
+                    last_err = e
+                    break
+                return 0, None
+            except PermissionError as e:
+                last_err = e
+                try:
+                    os.chmod(target, stat.S_IWRITE | stat.S_IREAD)
+                except OSError:
+                    pass
+                time.sleep(0.15)
+            except OSError as e:
+                last_err = e
+                if getattr(e, "winerror", None) == 32:  # 文件被占用
+                    time.sleep(0.2)
+                    continue
+                break
     return None, str(last_err)
 
 
@@ -215,7 +248,11 @@ def delete_tree_contents(root, min_age=None, now=None, cancel=None, skip_paths=N
         try:
             os.rmdir(d)
         except OSError:
-            pass
+            if os.name == "nt":
+                try:
+                    os.rmdir(long_path(d))
+                except OSError:
+                    pass
 
     return freed, deleted, skipped, None
 

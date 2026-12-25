@@ -20,6 +20,7 @@ import subprocess
 import threading
 
 from ..utils.fmt import fmt_size
+from ..utils.i18n import tr
 from .runtime import is_admin
 
 _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -108,7 +109,7 @@ def run_dism(args, cancel=None, log=None):
     """
     exe = dism_path()
     if not exe:
-        return 1, ["找不到系统自带的 Dism.exe"], False
+        return 1, [tr("dism.msg.exe_missing")], False
     try:
         proc = subprocess.Popen(
             [exe] + list(args),
@@ -187,34 +188,34 @@ def cleanup_component_store(reset_base=False, cancel=None, log=None):
     返回 ``(ok, freed_bytes, message)``。``freed_bytes`` 按系统盘可用空间的前后差值估算。
     """
     if os.name != "nt":
-        return False, 0, "DISM 组件清理仅支持 Windows。"
+        return False, 0, tr("dism.msg.windows_only")
     if not is_admin():
-        return False, 0, "需要管理员权限才能运行 DISM 组件清理，请先以管理员身份重启程序。"
+        return False, 0, tr("dism.msg.need_admin")
     if not dism_path():
-        return False, 0, "找不到系统自带的 Dism.exe，无法执行组件清理。"
+        return False, 0, tr("dism.msg.exe_missing")
     if cancel is not None and cancel.is_set():
-        return False, 0, "已中止 DISM 组件清理。"
+        return False, 0, tr("dism.msg.cancelled")
 
     args = ["/Online", "/Cleanup-Image", "/StartComponentCleanup"]
     if reset_base:
         args.append("/ResetBase")
     if log:
-        log("开始 DISM 组件清理：%s" % " ".join(args))
+        log(tr("dism.log.start", args=" ".join(args)))
 
     free_before = system_drive_free()
     code, lines, cancelled = run_dism(args, cancel=cancel, log=log)
     if cancelled:
-        return False, 0, "已中止 DISM 组件清理，组件存储可能仅完成部分清理，可稍后重新运行。"
+        return False, 0, tr("dism.msg.cancelled_partial")
     if code != 0:
-        detail = _failure_detail(lines) or ("退出代码 %d" % code)
-        return False, 0, "DISM 组件清理失败：%s" % detail
+        detail = _failure_detail(lines) or ("exit code %d" % code)
+        return False, 0, tr("dism.msg.failed", detail=detail)
 
     free_after = system_drive_free()
     freed = 0
     if free_before is not None and free_after is not None:
         freed = max(0, free_after - free_before)
     if freed:
-        msg = "DISM 组件清理完成，系统盘可用空间增加约 %s" % fmt_size(freed)
+        msg = tr("dism.msg.done", size=fmt_size(freed))
     else:
-        msg = "DISM 组件清理完成（系统盘可用空间无明显变化）"
+        msg = tr("dism.msg.done_no_change")
     return True, freed, msg

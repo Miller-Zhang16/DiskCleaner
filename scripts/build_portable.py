@@ -272,6 +272,33 @@ def find_gcc():
     return shutil.which("gcc")
 
 
+def write_bat_launcher():
+    """生成 .bat 启动器。
+
+    始终生成，作为兜底入口：部分企业安全软件（深信服 aES、Trend Micro 等）
+    会把自编译的 DiskCleaner.exe 当成可疑程序删除，此时仍可用 .bat 启动。
+    """
+    bat = os.path.join(PORTABLE, "DiskCleaner.bat")
+    # 3.14+ 的 tcl/tk 是 zip 形式，由 _tkinter 自行加载，无需设 TCL_LIBRARY/TK_LIBRARY；
+    # 3.10-3.13 是解开的目录，需要显式设置。按实际是否存在 tcl8.6 目录决定。
+    tcl_dir = os.path.join(PORTABLE, "python-embed", "tcl", "tcl8.6")
+    if os.path.isdir(tcl_dir):
+        env_lines = (
+            "set \"TCL_LIBRARY=%~dp0python-embed\\tcl\\tcl8.6\"\r\n"
+            "set \"TK_LIBRARY=%~dp0python-embed\\tcl\\tk8.6\"\r\n"
+        )
+    else:
+        env_lines = ""
+    with open(bat, "w", encoding="utf-8") as fh:
+        fh.write(
+            "@echo off\r\n"
+            "cd /d \"%~dp0\"\r\n"
+            + env_lines +
+            "start \"\" \"python-embed\\pythonw.exe\" \"main.py\"\r\n"
+        )
+    log("      DiskCleaner.bat 生成完成（exe 被安全软件拦截时的备用入口）")
+
+
 def make_launcher():
     """编译原生 C 启动器；无编译器时降级为 .bat。"""
     log("[7/7] 生成启动器 ...")
@@ -296,31 +323,14 @@ def make_launcher():
                 log("      DiskCleaner.exe 编译完成 (%d KB)" % (os.path.getsize(exe) // 1024))
                 if os.path.isfile(res):
                     os.remove(res)
+                write_bat_launcher()
                 return
         except subprocess.CalledProcessError as exc:
             log("      [警告] 启动器编译失败，降级为 .bat：%s" % (exc.stderr or b"").decode("utf-8", "ignore")[:200])
     else:
         log("      [警告] 未找到 gcc，降级为 .bat 启动器")
 
-    bat = os.path.join(PORTABLE, "DiskCleaner.bat")
-    # 3.14+ 的 tcl/tk 是 zip 形式，由 _tkinter 自行加载，无需设 TCL_LIBRARY/TK_LIBRARY；
-    # 3.10-3.13 是解开的目录，需要显式设置。按实际是否存在 tcl8.6 目录决定。
-    tcl_dir = os.path.join(PORTABLE, "python-embed", "tcl", "tcl8.6")
-    if os.path.isdir(tcl_dir):
-        env_lines = (
-            "set \"TCL_LIBRARY=%~dp0python-embed\\tcl\\tcl8.6\"\r\n"
-            "set \"TK_LIBRARY=%~dp0python-embed\\tcl\\tk8.6\"\r\n"
-        )
-    else:
-        env_lines = ""
-    with open(bat, "w", encoding="utf-8") as fh:
-        fh.write(
-            "@echo off\r\n"
-            "cd /d \"%~dp0\"\r\n"
-            + env_lines +
-            "start \"\" \"python-embed\\pythonw.exe\" \"main.py\"\r\n"
-        )
-    log("      DiskCleaner.bat 生成完成")
+    write_bat_launcher()
 
 
 def make_zip():

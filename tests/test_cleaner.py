@@ -125,6 +125,23 @@ def test_unlink_file_missing_returns_zero(tmp_path):
     assert size == 0
 
 
+@pytest.mark.skipif(os.name != "nt", reason="长路径行为仅在 Windows 上有意义")
+def test_unlink_file_handles_long_path(tmp_path):
+    """超过 260 字符的路径必须能真正删掉，且不能被误判为「已不存在」。"""
+    from src.utils.fmt import long_path
+
+    deep = os.path.join(str(tmp_path), *["d" * 50] * 5)
+    os.makedirs(long_path(deep))
+    target = os.path.join(deep, "long-file.bin")
+    with open(long_path(target), "wb") as f:
+        f.write(b"c" * 16)
+    assert len(target) > 260
+
+    _size, err = unlink_file(target)
+    assert err is None
+    assert not os.path.exists(long_path(target))
+
+
 def test_unlink_file_readonly(tmp_path):
     f = tmp_path / "ro.bin"
     f.write_bytes(b"b" * 10)
